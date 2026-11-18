@@ -9,6 +9,24 @@ The adapter-based file management for ChaCC API. Files are addressed by UUID, st
 - Serves files with range-request support and cache-friendly headers
 - Lets administrators route modules to different adapters at runtime
 
+## Module Dependencies
+
+This module depends on no other ChaCC module (`module_dependencies` in
+`module_meta.json` is empty). Other modules depend on it:
+
+| Module | Kind | Uses |
+| --- | --- | --- |
+| `chacc_menu` | required | `file_service` (image upload, content URLs, deletes) |
+
+Services it registers, available through `context.get_service("<name>")`. These
+names are the module's public contract:
+
+| Service | What it is |
+| --- | --- |
+| `file_service` | `FileService`: `save_file`, `delete_file`, `get_content_url`, `get_download_url`, ... |
+| `register_file_adapter` | Registers a storage adapter |
+| `file_base_adapter` | Base class for custom storage adapters |
+
 ## Architecture
 
 ```mermaid

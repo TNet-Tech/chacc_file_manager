@@ -1,4 +1,5 @@
 from typing import List, Optional
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -10,6 +11,7 @@ from .service import FileService
 from .adapters.base import AdapterRegistry
 from .exceptions import (
     DuplicateFileError,
+    FileNotFoundError as FileNotFound,
     FileTooLargeError,
     InvalidContentTypeError,
 )
@@ -85,13 +87,16 @@ async def delete_module_mapping(module_name: str, db=Depends(get_async_db)):
 
 @router.get("/{uuid}/content")
 async def serve_file(
-    uuid: str,
+    uuid: UUID,
     request: Request,
     download: bool = False,
     db=Depends(get_async_db),
 ):
     service = FileService()
-    record = await service.get_file(uuid, db)
+    try:
+        record = await service.get_file(str(uuid), db)
+    except FileNotFound:
+        raise HTTPException(status_code=404, detail="File not found")
 
     adapter = AdapterRegistry.get(record.adapter_name)
     storage_key = str(record.storage_key)
@@ -180,11 +185,11 @@ async def upload_file(
 
 @router.delete("/{uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_file(
-    uuid: str,
+    uuid: UUID,
     db=Depends(get_async_db),
 ):
     service = FileService()
-    deleted = await service.delete_file(uuid, db)
+    deleted = await service.delete_file(str(uuid), db)
     if not deleted:
         raise HTTPException(status_code=404, detail="File not found")
     await db.commit()

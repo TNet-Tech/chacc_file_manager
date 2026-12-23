@@ -308,6 +308,31 @@ async def test_local_adapter_get_url_resolves():
             assert resp.json()["url"].endswith("/files/some-uuid/content")
 
 
+def _files_client():
+    """The router on its own app, with a database that holds no file."""
+    from fastapi import FastAPI
+    from starlette.testclient import TestClient
+
+    from ..context_factory import get_async_db
+    from ..routes import router
+
+    app = FastAPI()
+    app.include_router(router, prefix="/files")
+    app.dependency_overrides[get_async_db] = lambda: FakeSession()
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_open_unknown_file_answers_404():
+    response = _files_client().get("/files/5f8d6800-cfeb-432d-bcdf-ee29cb21bdf6/content")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "File not found"}
+
+
+@pytest.mark.parametrize("method, path", [("GET", "/files/abc/content"), ("DELETE", "/files/abc")])
+def test_malformed_file_uuid_answers_422(method, path):
+    assert _files_client().request(method, path).status_code == 422
+
+
 def run_module_tests():
     import subprocess
     tests_dir = Path(__file__).resolve().parent

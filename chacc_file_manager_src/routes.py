@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from .context_factory import get_async_db, get_module_context
+from .context_factory import get_async_db, get_module_context, require_files_manage
 from .models import FileRecord, ModuleAdapterMapping
 from .service import FileService
 from .adapters.base import AdapterRegistry
@@ -25,14 +25,16 @@ class ModuleMappingCreate(BaseModel):
 
 router = APIRouter()
 
+MANAGE = [Depends(require_files_manage)]
 
-@router.get("/adapters")
+
+@router.get("/adapters", dependencies=MANAGE)
 async def list_adapters():
     """List all registered adapters."""
     return {"adapters": list(AdapterRegistry._adapters.keys())}
 
 
-@router.get("/adapters/{name}")
+@router.get("/adapters/{name}", dependencies=MANAGE)
 async def get_adapter(name: str):
     """Get adapter info by name."""
     if name not in AdapterRegistry._adapters:
@@ -40,7 +42,7 @@ async def get_adapter(name: str):
     return {"name": name, "status": "registered"}
 
 
-@router.get("/module-mappings", response_model=List[dict])
+@router.get("/module-mappings", response_model=List[dict], dependencies=MANAGE)
 async def list_module_mappings(db=Depends(get_async_db)):
     """List all module-to-adapter mappings."""
     from sqlalchemy import select
@@ -49,7 +51,7 @@ async def list_module_mappings(db=Depends(get_async_db)):
     return [{"module_name": m.module_name, "adapter_name": m.adapter_name, "use_module_dir": m.use_module_dir} for m in mappings]
 
 
-@router.post("/module-mappings", status_code=status.HTTP_201_CREATED)
+@router.post("/module-mappings", status_code=status.HTTP_201_CREATED, dependencies=MANAGE)
 async def create_module_mapping(mapping: ModuleMappingCreate, db=Depends(get_async_db)):
     """Create module-to-adapter mapping."""
     from sqlalchemy.exc import IntegrityError
@@ -71,7 +73,7 @@ async def create_module_mapping(mapping: ModuleMappingCreate, db=Depends(get_asy
     return {"module_name": db_mapping.module_name, "adapter_name": db_mapping.adapter_name, "use_module_dir": db_mapping.use_module_dir}
 
 
-@router.delete("/module-mappings/{module_name}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/module-mappings/{module_name}", status_code=status.HTTP_204_NO_CONTENT, dependencies=MANAGE)
 async def delete_module_mapping(module_name: str, db=Depends(get_async_db)):
     """Delete module-to-adapter mapping."""
     from sqlalchemy import select
@@ -143,7 +145,7 @@ async def serve_file(
     )
 
 
-@router.post("/", status_code=status.HTTP_201_CREATED)
+@router.post("/", status_code=status.HTTP_201_CREATED, dependencies=MANAGE)
 async def upload_file(
     request: Request,
     db=Depends(get_async_db),
@@ -178,7 +180,7 @@ async def upload_file(
         )
 
 
-@router.delete("/{uuid}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{uuid}", status_code=status.HTTP_204_NO_CONTENT, dependencies=MANAGE)
 async def delete_file(
     uuid: str,
     db=Depends(get_async_db),
@@ -204,7 +206,7 @@ class StreamFinalizeResponse(BaseModel):
     missing_chunks: Optional[list] = None
 
 
-@router.post("/stream-upload", response_model=StreamFinalizeResponse)
+@router.post("/stream-upload", response_model=StreamFinalizeResponse, dependencies=MANAGE)
 async def stream_upload(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -293,7 +295,7 @@ async def stream_upload(
 # Retrieve an incomplete / in-progress stream by stream ID
 # ---------------------------------------------------------------------------
 
-@router.get("/stream/{stream_id}")
+@router.get("/stream/{stream_id}", dependencies=MANAGE)
 async def retrieve_stream(
     stream_id: str,
     x_file_name: Optional[str] = Header(default=None, description="Optional filename for Content-Disposition"),

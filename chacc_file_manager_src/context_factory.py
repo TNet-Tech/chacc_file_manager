@@ -3,11 +3,19 @@ Context factory for providing BackboneContext in different environments.
 """
 import os
 from typing import Optional
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from chacc_api import BackboneContext
 
 
 _module_context: Optional[BackboneContext] = None
+
+security = HTTPBearer(auto_error=False)
+
+FILES_MANAGE = "FILES_MANAGE"
+FILE_PRIVILEGES = [
+    (FILES_MANAGE, "Upload and delete files over HTTP, manage module mappings", "HIGH"),
+]
 
 
 def set_module_context(context: BackboneContext):
@@ -91,6 +99,38 @@ async def get_async_db():
         yield db
     finally:
         await gen.aclose()
+
+
+async def ensure_file_privileges(context: BackboneContext) -> None:
+    """Register this module's privileges when the authentication module is installed."""
+    privilege_service = context.get_service("privilege_service")
+    if privilege_service is None:
+        return
+    try:
+        await privilege_service.ensure(FILE_PRIVILEGES)
+    except Exception as exc:
+        context.logger.warning(f"chacc_file_manager: could not register privileges: {exc}")
+
+
+async def require_files_manage(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+):
+    """FastAPI dependency: the caller must hold ``FILES_MANAGE``.
+
+    Returns the user, or None when no authentication module is installed.
+    """
+    context = get_module_context()
+    if context is None:
+        raise HTTPException(status_code=500, detail="Module not initialized")
+
+    has_privileges = context.get_service("has_privileges")
+    if has_privileges:
+        return await has_privileges(credentials, [FILES_MANAGE])
+
+    # Authentication is installed but too old to check privileges: do not open the routes.
+    if context.get_service("get_current_user"):
+        raise HTTPException(status_code=500, detail="Privilege check unavailable")
+    return None
 
 
 async def get_redis_client():

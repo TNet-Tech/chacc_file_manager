@@ -5,7 +5,12 @@ from typing import Optional
 import os
 
 from .routes import router as chacc_file_manager_router
-from .context_factory import get_context, set_module_context, get_module_context
+from .context_factory import (
+    ensure_file_privileges,
+    get_context,
+    get_module_context,
+    set_module_context,
+)
 from .adapters.local import LocalAdapter
 from .adapters.base import AdapterRegistry, BaseAdapter
 from .service import FileService
@@ -38,7 +43,7 @@ async def health_check():
     return {"status": "healthy", "adapter": "local"}
 
 
-def setup_plugin(context: Optional[BackboneContext] = None):
+async def setup_plugin(context: Optional[BackboneContext] = None):
     """
     This function is called by the ChaCC API backbone to initialize your module.
     It can also be called in development mode without a context.
@@ -47,6 +52,8 @@ def setup_plugin(context: Optional[BackboneContext] = None):
     set_module_context(_module_context)
 
     _module_context.logger.info("chacc_file_manager: Setup initiated!")
+
+    await ensure_file_privileges(_module_context)
 
     storage_dir = _module_context.get_module_config(
         "STORAGE_DIR", "chacc_file_manager", default="uploads/"

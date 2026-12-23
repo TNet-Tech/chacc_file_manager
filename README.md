@@ -11,8 +11,13 @@ The adapter-based file management for ChaCC API. Files are addressed by UUID, st
 
 ## Module Dependencies
 
-This module depends on no other ChaCC module (`module_dependencies` in
-`module_meta.json` is empty). Other modules depend on it:
+- **`chacc_authentication` (optional):** when it is installed, the management
+  endpoints need a user who holds the `FILES_MANAGE` privilege (see
+  [Access](#access)). Without it the module still loads and the endpoints are not
+  authenticated. This is by design: chacc-api logs a warning at startup that the
+  optional module is missing.
+
+Other modules depend on this one:
 
 | Module | Kind | Uses |
 | --- | --- | --- |
@@ -434,7 +439,7 @@ CHACC_FILE_MANAGER_FILE_CACHE_MAX_AGE=300
 
 ## Module-to-Adapter Mapping
 
-Administrators map modules to adapters via the management API:
+Administrators map modules to adapters via the management API, which needs the `FILES_MANAGE` privilege (see [Access](#access)):
 
 ```bash
 POST /files/module-mappings
@@ -453,24 +458,39 @@ Resolution order:
 
 ## API Endpoints
 
+### Access
+
+With `chacc_authentication` installed, every endpoint except `GET /files/{uuid}/content` and `/files/health`
+needs a user who holds the `FILES_MANAGE` privilege. It allows deleting any file of any module, so give it only
+to administrators. The module registers the privilege at startup; users with `ALL` already pass.
+
+| Caller | Response |
+|--------|----------|
+| Not signed in | `401` |
+| Signed in without `FILES_MANAGE` | `403` |
+
+Send the token with each request: `-H "Authorization: Bearer <token>"`. The examples below leave it out.
+
+Other modules are not affected: they store and delete files through `file_service`, not over HTTP.
+
 ### File Operations
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/files/` | POST | Admin/Module | Upload a file (`multipart/form-data` with `file` field, optional `channel`) |
+| `/files/` | POST | `FILES_MANAGE` | Upload a file (`multipart/form-data` with `file` field, optional `channel`) |
 | `/files/{uuid}/content` | GET | Public (no built-in auth) | Serve file content by UUID. If you need access control, implement it at the route layer. |
 | `/files/{uuid}/content?download=1` | GET | Public | Download with `Content-Disposition: attachment` |
-| `/files/{uuid}` | DELETE | Admin/Module | Soft-delete a file by UUID |
+| `/files/{uuid}` | DELETE | `FILES_MANAGE` | Soft-delete a file by UUID |
 
 ### Metadata Endpoints
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/files/adapters` | GET | Admin | List all registered adapters |
-| `/files/adapters/{name}` | GET | Admin | Get adapter info |
-| `/files/module-mappings` | GET | Admin | List module-to-adapter mappings |
-| `/files/module-mappings` | POST | Admin | Create module-to-adapter mapping |
-| `/files/module-mappings/{module_name}` | DELETE | Admin | Delete module-to-adapter mapping |
+| `/files/adapters` | GET | `FILES_MANAGE` | List all registered adapters |
+| `/files/adapters/{name}` | GET | `FILES_MANAGE` | Get adapter info |
+| `/files/module-mappings` | GET | `FILES_MANAGE` | List module-to-adapter mappings |
+| `/files/module-mappings` | POST | `FILES_MANAGE` | Create module-to-adapter mapping |
+| `/files/module-mappings/{module_name}` | DELETE | `FILES_MANAGE` | Delete module-to-adapter mapping |
 
 ### Resumable Streaming Upload
 
@@ -478,8 +498,8 @@ Large files (e.g. NDJSON, logs) can be uploaded in chunks that survive network i
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/files/stream-upload` | POST | Module | Upload one chunk. Set `X-Final-Chunk: true` on the last chunk to finalize. |
-| `/files/stream/{stream_id}` | GET | Module | Retrieve an in-progress or incomplete stream (e.g. partial NDJSON). |
+| `/files/stream-upload` | POST | `FILES_MANAGE` | Upload one chunk. Set `X-Final-Chunk: true` on the last chunk to finalize. |
+| `/files/stream/{stream_id}` | GET | `FILES_MANAGE` | Retrieve an in-progress or incomplete stream (e.g. partial NDJSON). |
 
 #### Request Headers (`POST /files/stream-upload`)
 
@@ -612,6 +632,7 @@ The `Cache-Control` `max-age` is controlled by `FILE_CACHE_MAX_AGE` (default `36
 
 ## Security
 
+- Uploading, deleting and configuring over HTTP needs the `FILES_MANAGE` privilege; opening a file is public
 - Path traversal protection via `_get_storage_path()` path containment check
 - Original filenames are sanitized before persistence
 - Content-type allowlist enforced before reading body

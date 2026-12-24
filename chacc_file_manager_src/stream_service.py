@@ -39,8 +39,8 @@ def sanitize_filename(filename: str) -> str:
 # --- Cleanup ---
 async def cleanup_stream_dir(stream_id: str) -> None:
     """Remove a stream's temporary directory."""
-    stream_dir = get_stream_temp_dir() / stream_id
     try:
+        stream_dir = get_stream_temp_dir() / sanitize_stream_id(stream_id)
         if stream_dir.exists():
             shutil.rmtree(stream_dir, ignore_errors=True)
     except Exception:

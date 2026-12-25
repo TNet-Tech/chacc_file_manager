@@ -1,3 +1,5 @@
+import re
+import urllib.parse
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
@@ -14,6 +16,16 @@ from .exceptions import (
     InvalidContentTypeError,
 )
 from .stream_service import StreamService, cleanup_stream_dir, sanitize_filename
+
+# Only these open in the browser. Any other type is sent as a download.
+INLINE_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+
+
+def _content_disposition(kind: str, filename: str) -> str:
+    """Headers hold only Latin text, so any other name is sent encoded, next to a plain one."""
+    plain = re.sub(r'[^ -~]|["\\]', "_", filename)
+    value = f'{kind}; filename="{plain}"'
+    return value if plain == filename else f"{value}; filename*=UTF-8''{urllib.parse.quote(filename, safe='')}"
 
 
 class ModuleMappingCreate(BaseModel):
@@ -110,9 +122,12 @@ async def serve_file(
         else 3600
     )
 
+    inline = not download and record.content_type.lower() in INLINE_CONTENT_TYPES
     headers = {
         "Content-Type": record.content_type,
-        "Content-Disposition": f'inline; filename="{record.filename}"' if not download else f'attachment; filename="{record.filename}"',
+        "Content-Disposition": _content_disposition("inline" if inline else "attachment", record.filename),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": f"public, max-age={cache_max_age}",
         "ETag": f'"{record.checksum}"' if record.checksum else None,
     }

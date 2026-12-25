@@ -159,7 +159,7 @@ GET /files/019f45a2-35fa-7682-ba04-3c2c5e1d1163/content
 ```
 
 The endpoint handles:
-- `Content-Disposition: inline` by default (for `<img>`, `<video>` tags)
+- `Content-Disposition: inline` for JPEG, PNG, WebP and GIF, `attachment` for any other type. `<img>` and `<video>` tags work with both
 - `?download=1` forces `Content-Disposition: attachment` (download prompt)
 - `Range` headers for partial content (video seeking, resumable downloads)
 - `ETag` and `Cache-Control` headers (configurable cache TTL, revalidated via `ETag`)
@@ -602,7 +602,9 @@ Successful file serves include:
 
 ```http
 Content-Type: <file content_type>
-Content-Disposition: inline; filename="photo.jpg"
+Content-Disposition: inline; filename="photo.jpg"  (attachment for other types than JPEG, PNG, WebP and GIF)
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'none'; sandbox
 Cache-Control: public, max-age=3600
 ETag: "<sha256_checksum>"
 Accept-Ranges: bytes  (only on range requests)
@@ -615,6 +617,7 @@ The `Cache-Control` `max-age` is controlled by `FILE_CACHE_MAX_AGE` (default `36
 - Path traversal protection via `_get_storage_path()` path containment check
 - Original filenames are sanitized before persistence
 - Content-type allowlist enforced before reading body
+- Only photos open in the browser; any other type is sent as a download
 - No filesystem paths exposed in API responses
 - Adapter registration is structural, not import-based
 

@@ -163,6 +163,7 @@ The endpoint handles:
 - `?download=1` forces `Content-Disposition: attachment` (download prompt)
 - `Range` headers for partial content (video seeking, resumable downloads)
 - `ETag` and `Cache-Control` headers (configurable cache TTL, revalidated via `ETag`)
+- `If-None-Match` with the current `ETag`: `304 Not Modified` without content, so an unchanged file is not sent again
 
 No custom route is needed. The file manager provides this endpoint automatically.
 
@@ -608,7 +609,7 @@ ETag: "<sha256_checksum>"
 Accept-Ranges: bytes  (only on range requests)
 ```
 
-The `Cache-Control` `max-age` is controlled by `FILE_CACHE_MAX_AGE` (default `3600`). `immutable` is deliberately not sent so clients revalidate against the `ETag`; when a file is deleted the next revalidation returns `404` instead of a stale cached copy.
+The `Cache-Control` `max-age` is controlled by `FILE_CACHE_MAX_AGE` (default `300`). `immutable` is deliberately not sent so clients revalidate against the `ETag`; when a file is deleted the next revalidation returns `404` instead of a stale cached copy.
 
 ## Security
 

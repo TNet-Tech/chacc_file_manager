@@ -1,7 +1,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 from .context_factory import get_async_db, get_module_context
@@ -83,6 +83,12 @@ async def delete_module_mapping(module_name: str, db=Depends(get_async_db)):
     await db.commit()
 
 
+def _has_current_file(if_none_match: str, etag: str) -> bool:
+    # A proxy can mark an ETag as weak (W/"...").
+    sent = [tag.strip().removeprefix("W/") for tag in if_none_match.split(",")]
+    return etag in sent or "*" in sent
+
+
 @router.get("/{uuid}/content")
 async def serve_file(
     uuid: str,
@@ -116,6 +122,9 @@ async def serve_file(
         "Cache-Control": f"public, max-age={cache_max_age}",
         "ETag": f'"{record.checksum}"' if record.checksum else None,
     }
+
+    if headers["ETag"] and _has_current_file(request.headers.get("if-none-match", ""), headers["ETag"]):
+        return Response(status_code=304, headers={name: headers[name] for name in ("Cache-Control", "ETag")})
 
     range_header = request.headers.get("range")
     if range_header:
